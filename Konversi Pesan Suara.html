@@ -1,0 +1,168 @@
+<!DOCTYPE html>
+<html lang="id">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Voice to Text & Correction</title>
+  <link href="https://cdn.jsdelivr.net/npm/bootstrap@5.3.0/dist/css/bootstrap.min.css" rel="stylesheet">
+  <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/bootstrap-icons@1.10.5/font/bootstrap-icons.css">
+  <style>
+    body {
+      background: linear-gradient(135deg, #e0eafc 0%, #cfdef3 100%);
+      min-height: 100vh;
+    }
+    .container {
+      max-width: 500px;
+      margin-top: 48px;
+    }
+    .card-custom {
+      background: #fff;
+      border-radius: 18px;
+      box-shadow: 0 4px 24px rgba(0,0,0,0.10);
+      padding: 32px 24px 24px 24px;
+      margin-bottom: 32px;
+      transition: box-shadow 0.3s;
+    }
+    .card-custom:hover {
+      box-shadow: 0 8px 32px rgba(0,0,0,0.13);
+    }
+    .result-box {
+      min-height: 120px;
+      background: #f6fafd;
+      border-radius: 10px;
+      box-shadow: 0 2px 8px rgba(0,0,0,0.07);
+      padding: 18px;
+      font-size: 1.1rem;
+      transition: background 0.3s;
+      border: 1px solid #e3eafc;
+      margin-top: 8px;
+    }
+    .result-box.filled {
+      background: #e0eafc;
+    }
+    .btn-group { gap: 10px; }
+    .btn i { margin-right: 6px; }
+    h2 {
+      font-weight: 700;
+      letter-spacing: 1px;
+      color: #2a4d69;
+      margin-bottom: 24px;
+    }
+    .add-para-btn {
+      margin-bottom: 10px;
+      width: 100%;
+    }
+    @media (max-width: 576px) {
+      .container { margin-top: 20px; }
+      .card-custom { padding: 18px 8px 16px 8px; }
+      h2 { font-size: 1.3rem; }
+    }
+  </style>
+</head>
+<body>
+<div class="container">
+  <div class="card-custom">
+    <h2 class="text-center mb-3">Konversi Pesan Suara ke Teks & Koreksi Otomatis</h2>
+    <div class="mb-3 text-center btn-group">
+      <button id="startBtn" class="btn btn-success"><i class="bi bi-mic-fill"></i>Mulai Input Suara</button>
+      <button id="stopBtn" class="btn btn-danger" disabled><i class="bi bi-stop-circle"></i>Stop</button>
+      <button id="copyBtn" class="btn btn-primary" disabled><i class="bi bi-clipboard"></i>Salin Semua Pesan</button>
+    </div>
+    <button id="addParaBtn" class="btn btn-secondary add-para-btn"><i class="bi bi-plus-lg"></i>Tambah Paragraf Baru</button>
+    <div class="mb-3">
+      <label class="form-label">Hasil Teks (Otomatis Koreksi)</label>
+      <div id="result" class="result-box"></div>
+    </div>
+  </div>
+</div>
+<script>
+let recognition;
+let isRecording = false;
+let paragraphs = [];
+
+function correctText(text) {
+  text = text.replace(/\s*([.!?])\s*/g, '$1 ');
+  text = text.replace(/\s+/g, ' ');
+  text = text.trim();
+  text = text.replace(/(^|[.!?]\s+)([a-zA-Z])/g, function(m, p1, p2) {
+    return p1 + p2.toUpperCase();
+  });
+  text = text.replace(/\bsaya\b/gi, 'Saya');
+  text = text.replace(/([.!?]){2,}/g, '$1');
+  return text;
+}
+
+function renderParagraphs() {
+  const resultBox = document.getElementById('result');
+  resultBox.innerHTML = paragraphs.filter(p => p).map(p => `<p>${p}</p>`).join('');
+  if (paragraphs.length > 0 && paragraphs.some(p => p)) resultBox.classList.add('filled');
+  else resultBox.classList.remove('filled');
+  document.getElementById('copyBtn').disabled = !(paragraphs.length > 0 && paragraphs.some(p => p));
+}
+
+function startRecognition() {
+  if (!('webkitSpeechRecognition' in window)) {
+    alert('Browser tidak mendukung input suara.');
+    return;
+  }
+  recognition = new webkitSpeechRecognition();
+  recognition.lang = 'id-ID';
+  recognition.continuous = false;
+  recognition.interimResults = false;
+  recognition.onstart = function() {
+    isRecording = true;
+    document.getElementById('startBtn').disabled = true;
+    document.getElementById('stopBtn').disabled = false;
+  };
+  recognition.onresult = function(event) {
+    let text = event.results[0][0].transcript;
+    let corrected = correctText(text);
+    // Tambahkan ke paragraf terakhir, atau buat baru jika belum ada
+    if (paragraphs.length === 0 || paragraphs[paragraphs.length-1]) {
+      paragraphs.push(corrected);
+    } else {
+      paragraphs[paragraphs.length-1] = corrected;
+    }
+    renderParagraphs();
+  };
+  recognition.onerror = function() {
+    isRecording = false;
+    document.getElementById('startBtn').disabled = false;
+    document.getElementById('stopBtn').disabled = true;
+  };
+  recognition.onend = function() {
+    isRecording = false;
+    document.getElementById('startBtn').disabled = false;
+    document.getElementById('stopBtn').disabled = true;
+  };
+  recognition.start();
+}
+
+function stopRecognition() {
+  if (recognition && isRecording) {
+    recognition.stop();
+  }
+}
+
+document.getElementById('startBtn').onclick = startRecognition;
+document.getElementById('stopBtn').onclick = stopRecognition;
+document.getElementById('copyBtn').onclick = function() {
+  if (paragraphs.length > 0) {
+    const allText = paragraphs.filter(p => p).join('\n\n');
+    navigator.clipboard.writeText(allText);
+    document.getElementById('copyBtn').innerHTML = '<i class="bi bi-clipboard-check"></i> Teks Tersalin!';
+    setTimeout(() => {
+      document.getElementById('copyBtn').innerHTML = '<i class="bi bi-clipboard"></i> Salin Semua Pesan';
+    }, 1500);
+  }
+};
+document.getElementById('addParaBtn').onclick = function() {
+  // Tambah paragraf baru kosong
+  if (paragraphs.length === 0 || paragraphs[paragraphs.length-1]) {
+    paragraphs.push('');
+    renderParagraphs();
+  }
+};
+</script>
+</body>
+</html>
